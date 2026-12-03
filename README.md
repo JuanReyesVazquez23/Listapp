@@ -10,7 +10,7 @@ App móvil Android para crear listas de compras, marcar artículos durante la co
 - Compra con progreso, recuperación tras cerrar la app, añadir artículos y cancelar.
 - Cierre con confirmación explícita, también con 0 artículos marcados; el supermercado ya no se pregunta.
 - Historial agrupado por mes, detalle de solo lectura y eliminación con confirmación.
-- Modo opcional “Con La Sirena”: búsqueda automática, marcas y presentaciones con imagen, filtros y orden locales, precio por libra/litro/unidad y total de la compra.
+- Modo opcional “Con La Sirena”: búsqueda automática, marcas y presentaciones con imagen, filtros y orden locales, precio por libra/litro/unidad, total de la compra y carga progresiva (la primera página se pinta al instante y el resto llega en segundo plano).
 - Tema claro/oscuro con toggle persistente en el header de las tabs; sin preferencia guardada se sigue el esquema del sistema.
 - Accesibilidad: roles, etiquetas y estados; objetivos táctiles de 48 dp; el color nunca es la única señal.
 
@@ -45,7 +45,7 @@ npm test
 npx expo export --platform android
 ```
 
-Estado verificado: TypeScript y lint correctos, **37 suites / 274 pruebas en verde** y export de Android correcto. APK `preview` más reciente en EAS: build `b0fff7ad-50ef-4ae2-81bd-c2f964da0a54`, versionCode 6.
+Estado verificado: TypeScript y lint correctos, **37 suites / 293 pruebas en verde** y export de Android correcto. El backend de producción responde la primera página del catálogo en 0,3–1,5 s y la unión progresiva coincide con la búsqueda completa. APK `preview` más reciente en EAS: build `b0fff7ad-50ef-4ae2-81bd-c2f964da0a54`, versionCode 6; el APK aún no incluye la carga progresiva.
 
 ## Documentación
 
