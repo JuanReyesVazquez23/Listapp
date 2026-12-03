@@ -101,6 +101,20 @@ describe('ItemDetailForm', () => {
     expect(screen.getByTestId('catalog-product-image')).toBeTruthy();
   });
 
+  it('avisa que sigue cargando sin mostrar "sin resultados"', async () => {
+    await renderForm({
+      catalog: {
+        status: 'ready',
+        query: 'pan',
+        products: [],
+        loadingMore: true,
+      },
+    });
+
+    expect(screen.getByText(/Cargando más presentaciones/)).toBeTruthy();
+    expect(screen.queryByText(/No encontramos marcas/)).toBeNull();
+  });
+
   it('muestra un placeholder cuando la presentación no tiene imagen', async () => {
     await renderForm({
       catalog: {

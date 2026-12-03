@@ -101,6 +101,7 @@ export const es = {
     brandsTitle: 'Marcas y presentaciones',
     brandsHint: 'Toca una para usar su marca y su precio.',
     searching: 'Buscando marcas…',
+    loadingMore: 'Cargando más presentaciones…',
     noResults: (name: string) => `No encontramos marcas para «${name}».`,
     noResultsHint: 'Puedes escribir la marca y el precio a mano.',
     searchLabel: 'Buscar en La Sirena',

@@ -51,6 +51,42 @@ export function readTotalFromResources(header: string | null): number | null {
   return Number.isInteger(total) && total >= 0 ? total : null;
 }
 
+/**
+ * Valida el parámetro `page` del modo progresivo.
+ *
+ * Devuelve `null` si no es un entero entre 0 y `maxPage`; el handler traduce
+ * ese `null` a un 400 para no pedirle a VTEX una página arbitraria.
+ */
+export function parseCatalogPage(raw: string, maxPage: number): number | null {
+  if (!/^\d+$/.test(raw)) {
+    return null;
+  }
+  const page = Number(raw);
+  return Number.isInteger(page) && page >= 0 && page <= maxPage ? page : null;
+}
+
+/**
+ * Decide si quedan páginas por pedir en el modo progresivo.
+ *
+ * Una página corta significa que VTEX llegó al final, aunque la cabecera
+ * `resources` anunciara más. Sin esa cabecera se sigue hasta el tope de
+ * seguridad. El cálculo es puro para poder probar los bordes.
+ */
+export function hasMoreCatalogPages(
+  total: number | null,
+  page: number,
+  received: number,
+  pageSize: number,
+  maxProducts: number,
+): boolean {
+  if (page < 0 || received < pageSize) {
+    return false;
+  }
+  const nextStart = (page + 1) * pageSize;
+  const cap = total === null ? maxProducts : Math.min(total, maxProducts);
+  return nextStart < cap;
+}
+
 const STOPWORDS = new Set([
   'de',
   'del',
@@ -283,6 +319,7 @@ function isSignificantTerm(term: string): boolean {
 export function toCatalogResults(
   data: unknown,
   terms: readonly string[],
+  options: { requireCategory?: boolean } = {},
 ): CatalogResult[] {
   const normalizedTerms = terms
     .map(normalizeForMatch)
@@ -346,7 +383,12 @@ export function toCatalogResults(
 
   // Solo se restringe a categoría si la propia respuesta demuestra que existe
   // una categoría de la familia; si ninguna la nombra, el nombre sigue valiendo.
-  const familyHasCategory = candidates.some((entry) => entry.categoryMatch);
+  // En modo progresivo la primera página fija la decisión (`requireCategory`)
+  // para que las siguientes no acepten otra familia solo porque su página no
+  // repita la categoría.
+  const familyHasCategory =
+    options.requireCategory === true ||
+    candidates.some((entry) => entry.categoryMatch);
   const scored = candidates
     .filter((entry) => !familyHasCategory || entry.categoryMatch)
     .map((entry) => ({
@@ -362,6 +404,34 @@ export function toCatalogResults(
   });
 
   return scored.map((entry) => entry.result);
+}
+
+/**
+ * Indica si una página trae al menos un producto cuya categoría nombra la
+ * familia. El modo progresivo usa esta señal para exigir la misma categoría en
+ * las páginas siguientes, aunque en ellas no aparezca.
+ */
+export function pageHasFamilyCategory(
+  data: unknown,
+  terms: readonly string[],
+): boolean {
+  if (!Array.isArray(data) || terms.length === 0) {
+    return false;
+  }
+  const primary = terms
+    .map(normalizeForMatch)
+    .find((term) => term.length > 0);
+  if (primary === undefined) {
+    return false;
+  }
+
+  return data.some((raw) => {
+    const product = asRecord(raw);
+    if (!product) {
+      return false;
+    }
+    return matchesTerm(normalizeForMatch(readCategoryNames(product)), primary);
+  });
 }
 
 function pickOffer(product: Record<string, unknown>): {

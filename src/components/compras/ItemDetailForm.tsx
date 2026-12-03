@@ -323,7 +323,9 @@ export function ItemDetailForm({
           </View>
         ) : null}
 
-        {catalog.status === 'ready' && catalog.products.length === 0 ? (
+        {catalog.status === 'ready' &&
+        catalog.products.length === 0 &&
+        !catalog.loadingMore ? (
           <View style={styles.feedback} accessibilityLiveRegion="polite">
             <AppText variant="body" style={styles.feedbackText}>
               {es.itemDetail.noResults(item.name)}
@@ -348,6 +350,15 @@ export function ItemDetailForm({
             onSortChange={(nextSort) => updateFilters({ sort: nextSort })}
             onClear={clearFilters}
           />
+        ) : null}
+
+        {catalog.status === 'ready' && catalog.loadingMore ? (
+          <View style={styles.feedback} accessibilityLiveRegion="polite">
+            <ActivityIndicator color={colors.primary} size="small" />
+            <AppText variant="caption" style={styles.feedbackText}>
+              {es.itemDetail.loadingMore}
+            </AppText>
+          </View>
         ) : null}
       </View>
     </View>

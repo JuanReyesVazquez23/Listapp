@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 
-import type { CatalogProduct } from '@/domain/catalog';
+import { mergeCatalogProducts, type CatalogProduct } from '@/domain/catalog';
 import type { ItemDetailInput } from '@/domain/item';
 import { canSaveItemDetail } from '@/domain/lifecycle';
 import { isAppError } from '@/lib/errors';
@@ -36,7 +36,12 @@ export type CatalogFailureReason =
 export type CatalogState =
   | { status: 'idle' }
   | { status: 'searching'; query: string }
-  | { status: 'ready'; query: string; products: CatalogProduct[] }
+  | {
+      status: 'ready';
+      query: string;
+      products: CatalogProduct[];
+      loadingMore: boolean;
+    }
   | { status: 'error'; query: string; reason: CatalogFailureReason };
 
 export interface ItemDetailState {
@@ -82,8 +87,9 @@ export function useItemDetail(itemId: string | undefined): ItemDetailState {
 
     setCatalog({ status: 'searching', query });
 
-    const outcome = await searchCatalog(appDeps, query, {
+    const first = await searchCatalog(appDeps, query, {
       signal: controller.signal,
+      page: 0,
     });
 
     // Una búsqueda sustituida por otra no puede pisar el estado más reciente.
@@ -91,14 +97,48 @@ export function useItemDetail(itemId: string | undefined): ItemDetailState {
       return;
     }
 
-    if (outcome.ok) {
-      setCatalog({ status: 'ready', query, products: outcome.products });
+    if (!first.ok) {
+      if (first.reason === 'cancelled') {
+        return;
+      }
+      setCatalog({ status: 'error', query, reason: first.reason });
       return;
     }
-    if (outcome.reason === 'cancelled') {
-      return;
+
+    let products = first.products;
+    let resolvedQuery = first.resolvedQuery ?? query;
+    let nextPage = first.nextPage ?? null;
+    let hasMore = first.hasMore === true && nextPage !== null;
+    let familyOnly = first.familyHasCategory === true;
+
+    // La primera página ya se puede elegir; el resto llega en segundo plano y
+    // se añade sin mover las filas que el usuario está viendo.
+    setCatalog({ status: 'ready', query, products, loadingMore: hasMore });
+
+    while (hasMore && nextPage !== null && !controller.signal.aborted) {
+      const outcome = await searchCatalog(appDeps, resolvedQuery, {
+        signal: controller.signal,
+        page: nextPage,
+        familyOnly,
+      });
+
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      // Un fallo posterior no borra lo que el usuario ya tiene en pantalla.
+      if (!outcome.ok) {
+        setCatalog({ status: 'ready', query, products, loadingMore: false });
+        return;
+      }
+
+      products = mergeCatalogProducts(products, outcome.products);
+      resolvedQuery = outcome.resolvedQuery ?? resolvedQuery;
+      nextPage = outcome.nextPage ?? null;
+      hasMore = outcome.hasMore === true && nextPage !== null;
+
+      setCatalog({ status: 'ready', query, products, loadingMore: hasMore });
     }
-    setCatalog({ status: 'error', query, reason: outcome.reason });
   }, []);
 
   const load = useCallback(async () => {
@@ -142,6 +182,11 @@ export function useItemDetail(itemId: string | undefined): ItemDetailState {
   useFocusEffect(
     useCallback(() => {
       void load();
+      return () => {
+        // Al salir del modal se cancelan las páginas que falten: ya no hay
+        // pantalla donde mostrarlas y no tiene sentido seguir gastando red.
+        abortRef.current?.abort();
+      };
     }, [load]),
   );
 

@@ -1,5 +1,6 @@
 import {
   buildCatalogQuery,
+  type CatalogSearchOptions,
   type CatalogSearchOutcome,
 } from '@/domain/catalog';
 import type { UseCaseDeps } from '@/useCases/types';
@@ -13,7 +14,7 @@ import type { UseCaseDeps } from '@/useCases/types';
 export async function searchCatalog(
   deps: UseCaseDeps,
   query: string,
-  options?: { signal?: AbortSignal },
+  options?: CatalogSearchOptions,
 ): Promise<CatalogSearchOutcome> {
   const validation = buildCatalogQuery(query);
   if (!validation.ok) {

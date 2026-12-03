@@ -1,5 +1,8 @@
 import {
+  hasMoreCatalogPages,
   normalizeQuery,
+  pageHasFamilyCategory,
+  parseCatalogPage,
   readTotalFromResources,
   singularQueryVariants,
   toCatalogResults,
@@ -353,5 +356,90 @@ describe('toCatalogResults', () => {
   it('devuelve vacío si la respuesta no es un arreglo', () => {
     expect(toCatalogResults({ products: [] }, ['pan'])).toEqual([]);
     expect(toCatalogResults(null, ['pan'])).toEqual([]);
+  });
+
+  it('excluye coincidencias solo por nombre cuando se exige categoría', () => {
+    const data = [
+      product('1', 'Pan Blanco', {
+        categories: ['/Supermercado/Abarrotes/'],
+      }),
+    ];
+
+    expect(toCatalogResults(data, ['pan'])).toHaveLength(1);
+    expect(
+      toCatalogResults(data, ['pan'], { requireCategory: true }),
+    ).toHaveLength(0);
+  });
+});
+
+describe('pageHasFamilyCategory', () => {
+  it('detecta la categoría aunque el nombre no la repita', () => {
+    expect(
+      pageHasFamilyCategory(
+        [
+          product('1', 'Leche Entera', {
+            categories: ['/Supermercado/Lacteos/Leche/'],
+          }),
+        ],
+        ['leche'],
+      ),
+    ).toBe(true);
+  });
+
+  it('no confunde una coincidencia solo por nombre con categoría', () => {
+    expect(
+      pageHasFamilyCategory(
+        [
+          product('1', 'Chocolate con leche', {
+            categories: ['/Supermercado/Chocolates/'],
+          }),
+        ],
+        ['leche'],
+      ),
+    ).toBe(false);
+  });
+
+  it('no marca categoría sin datos o sin términos', () => {
+    expect(pageHasFamilyCategory(null, ['pan'])).toBe(false);
+    expect(pageHasFamilyCategory([product('1', 'Pan')], [])).toBe(false);
+  });
+});
+
+describe('hasMoreCatalogPages', () => {
+  it('continúa mientras la página venga completa y queden productos', () => {
+    expect(hasMoreCatalogPages(133, 0, 50, 50, 2000)).toBe(true);
+    expect(hasMoreCatalogPages(133, 1, 50, 50, 2000)).toBe(true);
+    expect(hasMoreCatalogPages(133, 2, 33, 50, 2000)).toBe(false);
+  });
+
+  it('para en una página corta aunque el total anunciado sea mayor', () => {
+    expect(hasMoreCatalogPages(500, 0, 20, 50, 2000)).toBe(false);
+    expect(hasMoreCatalogPages(500, 0, 0, 50, 2000)).toBe(false);
+  });
+
+  it('sin cabecera de total sigue hasta el tope de seguridad', () => {
+    expect(hasMoreCatalogPages(null, 0, 50, 50, 2000)).toBe(true);
+    expect(hasMoreCatalogPages(null, 38, 50, 50, 2000)).toBe(true);
+    expect(hasMoreCatalogPages(null, 39, 50, 50, 2000)).toBe(false);
+  });
+
+  it('no pide páginas más allá del total', () => {
+    expect(hasMoreCatalogPages(50, 0, 50, 50, 2000)).toBe(false);
+    expect(hasMoreCatalogPages(0, 0, 0, 50, 2000)).toBe(false);
+  });
+});
+
+describe('parseCatalogPage', () => {
+  it('acepta enteros dentro del rango', () => {
+    expect(parseCatalogPage('0', 39)).toBe(0);
+    expect(parseCatalogPage('39', 39)).toBe(39);
+  });
+
+  it('rechaza negativos, decimales, texto y páginas fuera de rango', () => {
+    expect(parseCatalogPage('-1', 39)).toBeNull();
+    expect(parseCatalogPage('1.5', 39)).toBeNull();
+    expect(parseCatalogPage('dos', 39)).toBeNull();
+    expect(parseCatalogPage('40', 39)).toBeNull();
+    expect(parseCatalogPage('', 39)).toBeNull();
   });
 });

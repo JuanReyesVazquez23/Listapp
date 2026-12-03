@@ -1,6 +1,7 @@
 import {
   type CatalogClient,
   type CatalogProduct,
+  type CatalogSearchOptions,
   type CatalogSearchOutcome,
 } from '@/domain/catalog';
 import { CATALOG_API_URL } from '@/lib/config';
@@ -24,7 +25,7 @@ export class HttpCatalogClient implements CatalogClient {
 
   async search(
     query: string,
-    options?: { signal?: AbortSignal },
+    options?: CatalogSearchOptions,
   ): Promise<CatalogSearchOutcome> {
     if (this.baseUrl.length === 0) {
       return { ok: false, reason: 'unavailable' };
@@ -46,21 +47,42 @@ export class HttpCatalogClient implements CatalogClient {
     }, CATALOG_TIMEOUT_MS);
 
     try {
-      const response = await fetch(buildUrl(this.baseUrl, query), {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-        signal: controller.signal,
-      });
+      const response = await fetch(
+        buildUrl(this.baseUrl, query, options?.page, options?.familyOnly),
+        {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        },
+      );
 
       if (!response.ok) {
         return { ok: false, reason: mapStatus(response.status) };
       }
 
-      const products = parseCatalogResponse(await response.json());
+      const payload: unknown = await response.json();
+      const products = parseCatalogResponse(payload);
       if (!products) {
         return { ok: false, reason: 'invalid_response' };
       }
-      return { ok: true, products };
+
+      const page = readPage(payload, options?.page);
+      const hasMore = isRecord(payload) && payload.hasMore === true;
+      const familyHasCategory =
+        isRecord(payload) && payload.familyHasCategory === true;
+      const resolvedQuery =
+        isRecord(payload) && typeof payload.resolvedQuery === 'string'
+          ? payload.resolvedQuery
+          : query;
+
+      return {
+        ok: true,
+        products,
+        hasMore,
+        nextPage: hasMore ? page + 1 : null,
+        resolvedQuery,
+        familyHasCategory,
+      };
     } catch (error) {
       if (externalSignal?.aborted) {
         return { ok: false, reason: 'cancelled' };
@@ -79,9 +101,28 @@ export class HttpCatalogClient implements CatalogClient {
   }
 }
 
-function buildUrl(baseUrl: string, query: string): string {
+function buildUrl(
+  baseUrl: string,
+  query: string,
+  page?: number,
+  familyOnly?: boolean,
+): string {
   const separator = baseUrl.includes('?') ? '&' : '?';
-  return `${baseUrl}${separator}q=${encodeURIComponent(query)}`;
+  const pageParam = page === undefined ? '' : `&page=${page}`;
+  const familyParam = familyOnly === true ? '&family=1' : '';
+  return `${baseUrl}${separator}q=${encodeURIComponent(query)}${pageParam}${familyParam}`;
+}
+
+function readPage(payload: unknown, requested: number | undefined): number {
+  if (
+    isRecord(payload) &&
+    typeof payload.page === 'number' &&
+    Number.isInteger(payload.page) &&
+    payload.page >= 0
+  ) {
+    return payload.page;
+  }
+  return requested ?? 0;
 }
 
 function mapStatus(status: number): CatalogFailure {

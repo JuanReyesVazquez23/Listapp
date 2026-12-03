@@ -105,6 +105,7 @@ Cada fila indica qué documento habría que cambiar si eliges otra cosa.
 | D-57 | Búsqueda insensible a tildes y plurales | **Plegar tildes antes de consultar y reintentar en singular si VTEX devuelve 0** (`platanos` → `platano`, `panes` → `pan`). | VTEX no reconoce todos los plurales ni todas las tildes; el usuario escribe como habla y debe encontrar la familia igual. | 01, 02, 04, 05 |
 | D-58 | Confirmación antes de finalizar | **Preguntar siempre “¿Seguro que quieres terminar la compra?”** antes de escribir; con 0 marcados el aviso explica que se guardará vacía. | El cierre es irreversible y un toque accidental no debe cerrar la compra; la confirmación sustituye al antiguo modal sin añadir campos. | 01, 04, 05 |
 | D-59 | Teclado sobre el header nativo | **`KeyboardAvoidingView` descuenta la altura del header** con `useHeaderHeight`; el detalle de línea además desplaza el campo enfocado. | Sin ese descuento el padding se queda corto por la franja del header y el campo inferior sigue tapado. | 04, 05 |
+| D-61 | Carga progresiva del catálogo | **La primera página se pinta sola y el resto se pide en segundo plano por HTTP.** `GET /api/catalog?q=…&page=N` devuelve `{ query, resolvedQuery, page, total, hasMore, results }`; la app une páginas sin duplicar `productId` y conserva lo visible si una página posterior falla. Sin `page` se mantiene la respuesta completa anterior. | El backend ya respondía en 0,3–1,2 s, pero la app esperaba a toda la familia; un WebSocket no reduce la latencia de VTEX y añade infraestructura persistente. La carga por páginas usa la caché edge existente y no añade dependencias. | 02, 05 |
 
 ## 6. Decisiones de proceso que ya están tomadas
 
@@ -167,6 +168,7 @@ Cuando confirmes, este documento se convierte en el registro. Cada decisión cer
 | D-58 | 9 nov 2026 | Confirmación explícita antes de finalizar la compra, también con artículos marcados | Usuario |
 | D-59 | 9 nov 2026 | Descontar la altura del header nativo en el `KeyboardAvoidingView` y desplazar el campo enfocado | Usuario, derivado del reporte de teclado |
 | D-60 | 12 nov 2026 | Tema claro/oscuro con toggle persistente en el header de las tabs; sin preferencia guardada se sigue el esquema del sistema | Usuario |
+| D-61 | 3 dic 2026 | Carga progresiva por páginas: la primera se pinta sola y el resto llega en segundo plano por HTTP, sin WebSocket | Orquestador, aprobado por el usuario |
 | D-39 | 31 oct 2026 | Fuente VTEX pública de `sirena.do`, normalizada y con timeout | Orquestador, verificado con petición real |
 | D-40 | 31 oct 2026 | Subtotal por línea y total de compra guardados al finalizar | Orquestador, derivado de AC-25 y AC-27 |
 | … | — | — | — |

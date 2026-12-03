@@ -27,7 +27,20 @@ export interface CatalogProduct {
 }
 
 export type CatalogSearchOutcome =
-  | { ok: true; products: CatalogProduct[] }
+  | {
+      ok: true;
+      products: CatalogProduct[];
+      /**
+       * Modo progresivo: si quedan páginas, qué página pedir y con qué
+       * consulta. Los dobles de prueba pueden omitir estos campos y se tratan
+       * como una búsqueda completa.
+       */
+      hasMore?: boolean;
+      nextPage?: number | null;
+      resolvedQuery?: string;
+      /** La primera página encontró categoría de la familia y las siguientes deben exigirla. */
+      familyHasCategory?: boolean;
+    }
   | {
       ok: false;
       reason:
@@ -39,11 +52,44 @@ export type CatalogSearchOutcome =
         | 'cancelled';
     };
 
+export interface CatalogSearchOptions {
+  signal?: AbortSignal;
+  /** Página 0-based del modo progresivo; sin valor se pide la familia completa. */
+  page?: number;
+  /** Exige coincidencia de categoría, decidida por la primera página. */
+  familyOnly?: boolean;
+}
+
 export interface CatalogClient {
   search(
     query: string,
-    options?: { signal?: AbortSignal },
+    options?: CatalogSearchOptions,
   ): Promise<CatalogSearchOutcome>;
+}
+
+/**
+ * Une páginas del catálogo sin duplicar presentaciones.
+ *
+ * VTEX no debería repetir un producto entre páginas, pero el filtro por
+ * familia se aplica página a página y un cambio de relevancia puede solapar
+ * resultados. El `productId` es la clave estable para React y para el guardado.
+ */
+export function mergeCatalogProducts(
+  current: readonly CatalogProduct[],
+  incoming: readonly CatalogProduct[],
+): CatalogProduct[] {
+  const seen = new Set(current.map((product) => product.productId));
+  const merged = [...current];
+
+  for (const product of incoming) {
+    if (seen.has(product.productId)) {
+      continue;
+    }
+    seen.add(product.productId);
+    merged.push(product);
+  }
+
+  return merged;
 }
 
 const STOPWORDS = new Set([

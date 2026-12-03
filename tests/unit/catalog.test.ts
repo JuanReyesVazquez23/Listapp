@@ -1,4 +1,9 @@
-import { CATALOG_LIMITS, buildCatalogQuery } from '@/domain/catalog';
+import {
+  CATALOG_LIMITS,
+  buildCatalogQuery,
+  mergeCatalogProducts,
+  type CatalogProduct,
+} from '@/domain/catalog';
 
 describe('buildCatalogQuery', () => {
   it('normaliza un nombre válido a minúsculas y espacios simples', () => {
@@ -96,5 +101,32 @@ describe('buildCatalogQuery', () => {
       ok: false,
       reason: 'invalid_chars',
     });
+  });
+});
+
+describe('mergeCatalogProducts', () => {
+  const product = (productId: string): CatalogProduct => ({
+    productId,
+    name: `Pan ${productId}`,
+    brand: 'Marca',
+    presentation: null,
+    priceCents: 100,
+    imageUrl: null,
+  });
+
+  it('añade solo los productos nuevos y conserva el orden', () => {
+    const merged = mergeCatalogProducts(
+      [product('1'), product('2')],
+      [product('2'), product('3')],
+    );
+
+    expect(merged.map((entry) => entry.productId)).toEqual(['1', '2', '3']);
+  });
+
+  it('no muta la página que ya estaba en pantalla', () => {
+    const current = [product('1')];
+    mergeCatalogProducts(current, [product('2')]);
+
+    expect(current).toHaveLength(1);
   });
 });

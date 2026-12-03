@@ -94,7 +94,10 @@ describe('useItemDetail', () => {
     expect(searchCatalogMock).toHaveBeenCalledWith(
       expect.anything(),
       'Pan',
-      expect.objectContaining({ signal: expect.anything() }),
+      expect.objectContaining({
+        signal: expect.anything(),
+        page: 0,
+      }),
     );
     expect(result.current.catalog).toMatchObject({
       status: 'ready',
@@ -111,6 +114,74 @@ describe('useItemDetail', () => {
     await rerender({});
 
     expect(searchCatalogMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('pinta la primera página y luego añade las demás en segundo plano', async () => {
+    const secondProduct = {
+      productId: '2',
+      name: 'Pan Integral',
+      brand: 'Bimbo',
+      presentation: null,
+      priceCents: 20000,
+      imageUrl: null,
+    };
+    searchCatalogMock
+      .mockResolvedValueOnce({
+        ok: true,
+        products,
+        hasMore: true,
+        nextPage: 1,
+        resolvedQuery: 'pan',
+        familyHasCategory: true,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        products: [secondProduct],
+        hasMore: false,
+        nextPage: null,
+        resolvedQuery: 'pan',
+        familyHasCategory: true,
+      });
+
+    const { result } = await renderHook(() => useItemDetail(item.id));
+
+    await waitFor(() =>
+      expect(result.current.catalog).toMatchObject({
+        status: 'ready',
+        loadingMore: false,
+        products: [products[0], secondProduct],
+      }),
+    );
+
+    expect(searchCatalogMock).toHaveBeenCalledTimes(2);
+    expect(searchCatalogMock).toHaveBeenLastCalledWith(
+      expect.anything(),
+      'pan',
+      expect.objectContaining({ page: 1, familyOnly: true }),
+    );
+  });
+
+  it('conserva la primera página si falla una página posterior', async () => {
+    searchCatalogMock
+      .mockResolvedValueOnce({
+        ok: true,
+        products,
+        hasMore: true,
+        nextPage: 1,
+        resolvedQuery: 'pan',
+      })
+      .mockResolvedValueOnce({ ok: false, reason: 'timeout' });
+
+    const { result } = await renderHook(() => useItemDetail(item.id));
+
+    await waitFor(() =>
+      expect(result.current.catalog).toMatchObject({
+        status: 'ready',
+        products,
+        loadingMore: false,
+      }),
+    );
+    expect(searchCatalogMock).toHaveBeenCalledTimes(2);
   });
 
   it('no busca si la línea ya tiene precio guardado', async () => {

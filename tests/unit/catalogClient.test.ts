@@ -51,6 +51,94 @@ describe('HttpCatalogClient', () => {
     expect(url).not.toContain('limit=');
   });
 
+  it('pide una página concreta y devuelve cómo continuar', async () => {
+    const results = Array.from({ length: 3 }, (_, index) => product(index));
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        query: 'pan',
+        resolvedQuery: 'pan',
+        page: 0,
+        total: 133,
+        hasMore: true,
+        results,
+      }),
+    );
+
+    const outcome = await new HttpCatalogClient(baseUrl).search('pan', {
+      page: 0,
+    });
+
+    expect(outcome).toMatchObject({
+      ok: true,
+      hasMore: true,
+      nextPage: 1,
+      resolvedQuery: 'pan',
+    });
+    const url = fetchMock.mock.calls[0][0] as string;
+    expect(url).toContain('q=pan');
+    expect(url).toContain('page=0');
+  });
+
+  it('parsea la señal de categoría de la primera página', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        query: 'leche',
+        resolvedQuery: 'leche',
+        page: 0,
+        total: 133,
+        hasMore: true,
+        familyHasCategory: true,
+        results: [product(1)],
+      }),
+    );
+
+    const outcome = await new HttpCatalogClient(baseUrl).search('leche', {
+      page: 0,
+    });
+
+    expect(outcome).toMatchObject({
+      ok: true,
+      hasMore: true,
+      familyHasCategory: true,
+    });
+    expect(fetchMock.mock.calls[0][0] as string).not.toContain('family=1');
+  });
+
+  it('exige la categoría en las páginas siguientes', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        query: 'leche',
+        resolvedQuery: 'leche',
+        page: 1,
+        total: 133,
+        hasMore: false,
+        familyHasCategory: true,
+        results: [product(1)],
+      }),
+    );
+
+    await new HttpCatalogClient(baseUrl).search('leche', {
+      page: 1,
+      familyOnly: true,
+    });
+
+    expect(fetchMock.mock.calls[0][0] as string).toContain('family=1');
+  });
+
+  it('trata una respuesta sin metadatos como búsqueda completa', async () => {
+    const results = Array.from({ length: 2 }, (_, index) => product(index));
+    fetchMock.mockResolvedValue(jsonResponse({ results }));
+
+    const outcome = await new HttpCatalogClient(baseUrl).search('pan');
+
+    expect(outcome).toMatchObject({
+      ok: true,
+      hasMore: false,
+      nextPage: null,
+      resolvedQuery: 'pan',
+    });
+  });
+
   it('acepta solo imágenes HTTPS y conserva el producto si la URL no sirve', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({

@@ -58,8 +58,10 @@ La app tiene pocas pantallas, pero mucha responsabilidad sobre los datos. La est
   - `1 sardina` se normaliza a `sardinas` y `2 kg de arroz` a `arroz`;
   - todas las presentaciones de la familia, sin corte artificial;
   - `imageUrl` HTTPS y `null` si falta o no es válida;
-  - deduplicación y precios inválidos.
-- Cliente del catálogo: conserva todos los resultados, envía la consulta sin límite y descarta imágenes que no sean HTTPS.
+  - deduplicación y precios inválidos;
+  - `page` entero y dentro del tope, con `hasMore` que se detiene en página corta, total alcanzado o tope de 2000.
+- Cliente del catálogo: conserva todos los resultados en modo completo, pide páginas con `page` y `resolvedQuery` en modo progresivo y descarta imágenes que no sean HTTPS.
+- Carga progresiva (`useItemDetail`): la primera página se pinta sola, las siguientes se unen sin duplicados y un fallo posterior conserva lo ya visible.
 - Medida y precio por medida (`src/domain/catalogMeasure.ts`):
   - interpreta gramos, kilos, libras, onzas, mililitros, litros, galones y unidades;
   - elige la última medida del texto y no confunde `kg` con `g` ni `lt` con `l`;
@@ -332,6 +334,9 @@ Se usan dos flujos. Los textos de entrada son ASCII para evitar el límite de `i
 - [ ] `?q=pl%C3%A1tano` y `?q=platano` devuelven la misma familia; `?q=platanos` no devuelve cero porque reintenta en singular.
 - [ ] `?q=panes` no devuelve cero porque reintenta con `pan`.
 - [ ] `?q=queso` devuelve las 297 presentaciones de la familia repartidas en todas las páginas de VTEX.
+- [ ] `?q=queso&page=0` devuelve `page: 0`, `hasMore: true` y como máximo 50 resultados crudos filtrados; `?q=queso&page=1` continúa con `hasMore` y `resolvedQuery`.
+- [ ] `?q=pan&page=39` es la última página válida y `?q=pan&page=40` → `400 invalid_page`; `?q=pan&page=x` → `400 invalid_page`.
+- [ ] Sin `page` la respuesta sigue siendo `{ query, results }` completa, como antes.
 - [ ] Cada resultado trae `imageUrl` HTTPS de La Sirena; si falta, la app muestra el placeholder.
 - [ ] Sin `q` o con una sola letra → `400 invalid_query`.
 - [ ] `POST` → `405 method_not_allowed`.
@@ -347,6 +352,8 @@ Se usan dos flujos. Los textos de entrada son ASCII para evitar el límite de `i
 - [ ] Un artículo llamado “plátanos” encuentra presentaciones de plátano aunque se escriba sin tilde o en plural.
 - [ ] Al escribir en los campos del pie del detalle de línea (búsqueda, marca, cantidad, precio), el teclado no tapa el campo enfocado.
 - [ ] “Queso” muestra todas las presentaciones de la familia, sin quedarse en 8, y el modal abre y desplaza con fluidez aunque haya cientos.
+- [ ] Una familia larga pinta la primera página de inmediato y el resto se añade en segundo plano con el aviso “Cargando más presentaciones…”, sin mover las filas ya visibles.
+- [ ] Cerrar el modal antes de terminar la carga no deja peticiones colgadas ni errores al reabrirlo.
 - [ ] Con una familia larga, el contador dice cuántas presentaciones hay y filtrar por texto o marca reduce la lista al instante, sin volver a cargar.
 - [ ] Ordenar por menor precio, mayor precio y mejor precio por medida cambia el orden de forma visible; las presentaciones sin medida quedan al final.
 - [ ] Una presentación de `500 g` o `2 L` muestra su precio por libra o litro; una sin tamaño no muestra una cifra inventada.
@@ -470,7 +477,7 @@ El repositorio está inicializado y conectado a GitHub (`JuanReyesVazquez23/List
 | **M4 — Diseño y accesibilidad** | Pulido visual, icono/splash, TalkBack, 200 %, reduce motion, hápticos. | AC-13; checklist manual. |
 | **M5 — Pruebas y APK final** | E2E, migraciones, rendimiento, instalación limpia, checklist de release. | AC-12, AC-14 a AC-22; APK final. |
 
-**Estado:** M0, M1, M2 y M3 implementados. El cierre de compra es directo desde el modo compra, siempre con confirmación explícita y sin preguntar por el supermercado; las compras nuevas guardan `NULL` y la migración 003 conserva el dato de las antiguas. La compra con La Sirena está implementada sobre la migración 002: modo de compra, detalle de línea, total, proxy Vercel, búsqueda automática, limpieza de cantidades, plegado de tildes y reintento en singular, imágenes por presentación, familia completa sin corte artificial, filtros y orden locales, precio por libra, litro o unidad y resultados virtualizados. El teclado descuenta la altura del header nativo y el detalle de línea desplaza el campo enfocado; el panel de diagnóstico de base de datos se eliminó. El tema claro/oscuro está implementado con tokens duales, `ThemeProvider`, toggle persistente en `expo-sqlite/kv-store` y `userInterfaceStyle: automatic`. Verificación local: `npx tsc --noEmit`, `npm run lint`, 37 suites / 274 pruebas en verde y `npx expo export --platform android` correcto. Backend de producción desplegado y verificado con `plátano`/`platano` (7 resultados), `platanos` (7) y `panes` (37). APK `preview` más reciente: build `b0fff7ad-50ef-4ae2-81bd-c2f964da0a54` (versionCode 6), disponible en EAS; no se descarga en la carpeta local. Queda pendiente de entrega: instalar el APK en un dispositivo físico, ejecutar los flujos E2E de Maestro y el checklist manual, incluida la sección 6.5, y validar visualmente el tema en los dos modos (sección 6.6).
+**Estado:** M0, M1, M2 y M3 implementados. El cierre de compra es directo desde el modo compra, siempre con confirmación explícita y sin preguntar por el supermercado; las compras nuevas guardan `NULL` y la migración 003 conserva el dato de las antiguas. La compra con La Sirena está implementada sobre la migración 002: modo de compra, detalle de línea, total, proxy Vercel, búsqueda automática, limpieza de cantidades, plegado de tildes y reintento en singular, imágenes por presentación, familia completa sin corte artificial, filtros y orden locales, precio por libra, litro o unidad, resultados virtualizados y carga progresiva por páginas (la primera se pinta sola y el resto llega en segundo plano, D-61). El teclado descuenta la altura del header nativo y el detalle de línea desplaza el campo enfocado; el panel de diagnóstico de base de datos se eliminó. El tema claro/oscuro está implementado con tokens duales, `ThemeProvider`, toggle persistente en `expo-sqlite/kv-store` y `userInterfaceStyle: automatic`. Verificación local: `npx tsc --noEmit`, `npm run lint`, 37 suites / 293 pruebas en verde y `npx expo export --platform android` correcto. Backend de producción desplegado y verificado con `plátano`/`platano` (7 resultados), `platanos` (7) y `panes` (37). APK `preview` más reciente: build `b0fff7ad-50ef-4ae2-81bd-c2f964da0a54` (versionCode 6), disponible en EAS; no se descarga en la carpeta local. Queda pendiente de entrega: instalar el APK en un dispositivo físico, ejecutar los flujos E2E de Maestro y el checklist manual, incluida la sección 6.5, y validar visualmente el tema en los dos modos (sección 6.6).
 
 ## 11. Definición de terminado (MVP)
 
